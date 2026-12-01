@@ -218,7 +218,7 @@ def kick_direction(env, target_x=8.8, target_y=0.0, goal_x=GOAL_X):
   cos_angle = (vel_dir* to_target).sum(dim=1)
   moving = speed > 0.1
   in_front = xy[:, 0] > goal_x
-  return cos_angle.clamp(min=0.0) * moving.float() * in_front.float()
+  return cos_angle.clamp(min=0.0) **4* moving.float() * in_front.float()
 
 
 def ball_away(env, goal_x=GOAL_X, away_speed=0.1):

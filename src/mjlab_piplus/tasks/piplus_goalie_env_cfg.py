@@ -369,15 +369,6 @@ def piplus_goalie_env_cfg(
         "reward_fn": pi_mdp.kick_away,
       },
     ),
-    "kick_precise": RewardTermCfg(
-      func=pi_mdp.reward_after_event,
-      weight=50,
-      params={
-        "condition": pi_mdp.ball_saved,
-        "reward_fn": pi_mdp.kick_away,
-        "std": 0.5,
-      },
-    ),
     "ball_away": RewardTermCfg(
       func=pi_mdp.reward_after_event,
       weight=2,
@@ -388,7 +379,7 @@ def piplus_goalie_env_cfg(
     ),
         "kick_direction": RewardTermCfg(
       func=pi_mdp.reward_after_event,
-      weight=3,
+      weight=5,
       params={
         "condition": pi_mdp.ball_saved,
         "reward_fn": pi_mdp.kick_direction,
