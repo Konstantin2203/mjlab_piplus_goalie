@@ -25,6 +25,7 @@ __all__ = [
   "reward_after_event",
   "return_to_start_position",
   "facing_away",
+  "kick_direction",
 ]
 
 # x position of the goal line. Must match the pos of goal line / posts
@@ -199,6 +200,25 @@ def kick_away(env, near_dist=3.0, target_x=8.8, target_y=0, std=2.0):
   target = torch.tensor([target_x, target_y], device=env.device, dtype=xy.dtype)
   d = torch.norm(xy - target, dim=1)
   return torch.where(d < near_dist, torch.exp(-((d / std) ** 2)), torch.zeros_like(d))
+
+def kick_direction(env, target_x=8.8, target_y=0.0, goal_x=GOAL_X):
+  """Reward when the ball rolls towards the target point. 
+  1 = exactly towards the target, 0 = sideways or away. Only while the ball is in front of the goal.
+  """
+  ball = env.scene["ball"]
+  xy = _ball_xy_local(env)
+  vel = ball.data.root_link_lin_vel_w[:, :2]
+  target = torch.tensor([target_x, target_y], device=env.device,dtype=xy.dtype)
+
+  to_target = target - xy
+  to_target = to_target / torch.norm(to_target, dim=1, keepdim=True)
+  speed =torch.norm(vel, dim=1)
+  vel_dir = vel / speed.clamp(min=1e-6).unsqueeze(1)
+
+  cos_angle = (vel_dir* to_target).sum(dim=1)
+  moving = speed > 0.1
+  in_front = xy[:, 0] > goal_x
+  return cos_angle.clamp(min=0.0) * moving.float() * in_front.float()
 
 
 def ball_away(env, goal_x=GOAL_X, away_speed=0.1):
