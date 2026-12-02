@@ -11,6 +11,7 @@ it would see it via a camera (Lags are currently not being used).
 from __future__ import annotations
 
 import math
+import random
 from collections.abc import Callable
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
@@ -110,10 +111,10 @@ class ShotCommand(CommandTerm):
     origin = self._env.scene.env_origins[env_ids, :2]  # Center of each needed env
 
     dist = torch.empty(n, device=self.device).uniform_(*self.cfg.distance_range)
-    angle = torch.empty(n, device=self.device).normal_(*self.cfg.angle_range)
+    angle = random.uniform(self.angle_range[0], self.angle_range[1])
     start = torch.stack([self.cfg.goal_x + dist*math.sin(math.radians(angle)), dist * math.cos(math.radians(angle))], dim=1)
 
-    target_y = torch.empty(n, device=self.device).uniform_(*self.cfg.target_y_range)
+    target_y = torch.empty(n, device=self.device).normal_(*self.cfg.target_y_range)
     speed = torch.empty(n, device=self.device).uniform_(*self.cfg.speed_range)
 
     self._apply_gui_shot(env_ids, start, target_y, speed)
