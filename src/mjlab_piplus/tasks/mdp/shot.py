@@ -110,8 +110,8 @@ class ShotCommand(CommandTerm):
     origin = self._env.scene.env_origins[env_ids, :2]  # Center of each needed env
 
     dist = torch.empty(n, device=self.device).uniform_(*self.cfg.distance_range)
-    side = torch.empty(n, device=self.device).uniform_(*self.cfg.lateral_range)
-    start = torch.stack([self.cfg.goal_x + dist, side], dim=1)
+    angle = torch.empty(n, device=self.device).normal_(*self.cfg.angle_range)
+    start = torch.stack([self.cfg.goal_x + dist*math.sin(math.radians(angle)), dist * math.cos(math.radians(angle))], dim=1)
 
     target_y = torch.empty(n, device=self.device).uniform_(*self.cfg.target_y_range)
     speed = torch.empty(n, device=self.device).uniform_(*self.cfg.speed_range)
@@ -277,10 +277,10 @@ class ShotCommandCfg(CommandTermCfg):
   ball_radius: float = BALL_RADIUS
 
   goal_x: float = -0.2
-  distance_range: tuple[float, float] = (2.0, 4.0)
-  lateral_range: tuple[float, float] = (-1.5, 1.5)
-  target_y_range: tuple[float, float] = (-1.1, 1.1)
-  speed_range: tuple[float, float] = (1.0, 3.0)
+  distance_range: tuple[float, float] = (0.5, 8.0)
+  angle_range: tuple[float, float] = (0.0, 180.0)
+  target_y_range: tuple[float, float] = (-2.0, 2.0)
+  speed_range: tuple[float, float] = (1.0, 10.0)
 
   resampling_time_range: tuple[float, float] = (1.0e9, 1.0e9)
 
