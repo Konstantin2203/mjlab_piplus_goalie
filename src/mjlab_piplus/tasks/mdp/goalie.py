@@ -201,24 +201,25 @@ def kick_away(env, near_dist=3.0, target_x=8.8, target_y=0, std=2.0):
   d = torch.norm(xy - target, dim=1)
   return torch.where(d < near_dist, torch.exp(-((d / std) ** 2)), torch.zeros_like(d))
 
+
 def kick_direction(env, target_x=8.8, target_y=0.0, goal_x=GOAL_X):
-  """Reward when the ball rolls towards the target point. 
+  """Reward when the ball rolls towards the target point.
   1 = exactly towards the target, 0 = sideways or away. Only while the ball is in front of the goal.
   """
   ball = env.scene["ball"]
   xy = _ball_xy_local(env)
   vel = ball.data.root_link_lin_vel_w[:, :2]
-  target = torch.tensor([target_x, target_y], device=env.device,dtype=xy.dtype)
+  target = torch.tensor([target_x, target_y], device=env.device, dtype=xy.dtype)
 
   to_target = target - xy
   to_target = to_target / torch.norm(to_target, dim=1, keepdim=True)
-  speed =torch.norm(vel, dim=1)
+  speed = torch.norm(vel, dim=1)
   vel_dir = vel / speed.clamp(min=1e-6).unsqueeze(1)
 
-  cos_angle = (vel_dir* to_target).sum(dim=1)
+  cos_angle = (vel_dir * to_target).sum(dim=1)
   moving = speed > 0.1
   in_front = xy[:, 0] > goal_x
-  return cos_angle.clamp(min=0.0) **4* moving.float() * in_front.float()
+  return cos_angle.clamp(min=0.0) ** 4 * moving.float() * in_front.float()
 
 
 def ball_away(env, goal_x=GOAL_X, away_speed=0.1):
@@ -248,6 +249,7 @@ def saved_stance(
 
   return r_height * r_feet
 
+
 def return_to_start_position(env, position_x=0.0, position_y=0.0, std=0.3):
   """Reward when robot returns to start position"""
   robot = env.scene["robot"]
@@ -256,10 +258,12 @@ def return_to_start_position(env, position_x=0.0, position_y=0.0, std=0.3):
   d = torch.norm(xy - target, dim=1)
   return torch.where(d < 0.5, torch.exp(-((d / std) ** 2)), torch.zeros_like(d))
 
+
 def facing_away(env):
   """Punishing the robot when its not facing the opposition's goal"""
   heading = env.scene["robot"].data.heading_w
-  return (-torch.cos(heading).clamp(min=0.0))
+  return (-torch.cos(heading)).clamp(min=0.0)
+
 
 ##
 # Metrics
