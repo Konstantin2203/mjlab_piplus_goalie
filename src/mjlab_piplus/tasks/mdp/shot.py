@@ -69,6 +69,7 @@ class ShotCommand(CommandTerm):
     self._gui_target: viser.GuiSliderHandle | None = None
     self._gui_speed: viser.GuiSliderHandle | None = None
     self._gui_get_env_idx: Callable[[], int] | None = None
+    self._shoot_requested = False
 
   # Command for the goalie (empty on purpose because he should just see the ball through
   # shot_ball_state)
@@ -115,6 +116,8 @@ class ShotCommand(CommandTerm):
     target_y = torch.empty(n, device=self.device).uniform_(*self.cfg.target_y_range)
     speed = torch.empty(n, device=self.device).uniform_(*self.cfg.speed_range)
 
+    self._apply_gui_shot(env_ids, start, target_y, speed)
+
     target = torch.stack([torch.full_like(target_y, self.cfg.goal_x), target_y], dim=1)
 
     direction = target - start
@@ -128,7 +131,6 @@ class ShotCommand(CommandTerm):
     self.shot_speed[env_ids] = speed
     self.metrics["shots"][env_ids] += 1.0
     self._pending_place[env_ids] = False
-    self._apply_gui_shot(env_ids, start, target_y, speed)
 
   # Called if new command is needed in some envs
   def _resample_command(self, env_ids: torch.Tensor) -> None:
@@ -136,9 +138,11 @@ class ShotCommand(CommandTerm):
 
   # Runs through every control step, reads ball state and converts into robot frame
   def _update_command(self) -> None:
-    if self._gui_active():
-      assert self._gui_get_env_idx is not None
-      self._pending_place[self._gui_get_env_idx()] = True
+    if self._shoot_requested:
+      self._shoot_requested = False
+      if self._gui_active():
+        assert self._gui_get_env_idx is not None
+        self._pending_place[self._gui_get_env_idx()] = True
 
     self._apply_pending_placement()
 
@@ -209,6 +213,10 @@ class ShotCommand(CommandTerm):
       self._gui_speed = server.gui.add_slider(
         "shot_speed", min=1.0, max=10.0, step=0.5, initial_value=3.0
       )
+      for handle in (self._gui_angle, self._gui_distance, self._gui_target, self._gui_speed):
+        @handle.on_update
+        def _(_ev) -> None:
+          self._shoot_requested = True
 
     self._gui_get_env_idx = get_env_idx
 
