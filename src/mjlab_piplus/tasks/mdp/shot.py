@@ -123,13 +123,12 @@ class ShotCommand(CommandTerm):
     )  # Dividing through vectors lenght to keep direction but get length 1
     vel = direction * speed.unsqueeze(1)
 
-    self._apply_gui_shot(env_ids, start, target_y, speed)
-
     self._write_ball(env_ids, origin + start, vel)
     self.target_y[env_ids] = target_y
     self.shot_speed[env_ids] = speed
     self.metrics["shots"][env_ids] += 1.0
     self._pending_place[env_ids] = False
+    self._apply_gui_shot(env_ids, start, target_y, speed)
 
   # Called if new command is needed in some envs
   def _resample_command(self, env_ids: torch.Tensor) -> None:
