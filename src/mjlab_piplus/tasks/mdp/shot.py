@@ -115,8 +115,6 @@ class ShotCommand(CommandTerm):
     target_y = torch.empty(n, device=self.device).uniform_(*self.cfg.target_y_range)
     speed = torch.empty(n, device=self.device).uniform_(*self.cfg.speed_range)
 
-    self._apply_gui_shot(env_ids, start, target_y, speed)
-
     target = torch.stack([torch.full_like(target_y, self.cfg.goal_x), target_y], dim=1)
 
     direction = target - start
@@ -124,6 +122,8 @@ class ShotCommand(CommandTerm):
       direction, dim=1, keepdim=True
     )  # Dividing through vectors lenght to keep direction but get length 1
     vel = direction * speed.unsqueeze(1)
+
+    self._apply_gui_shot(env_ids, start, target_y, speed)
 
     self._write_ball(env_ids, origin + start, vel)
     self.target_y[env_ids] = target_y
