@@ -213,7 +213,13 @@ class ShotCommand(CommandTerm):
       self._gui_speed = server.gui.add_slider(
         "shot_speed", min=1.0, max=10.0, step=0.5, initial_value=3.0
       )
-      for handle in (self._gui_angle, self._gui_distance, self._gui_target, self._gui_speed):
+      for handle in (
+        self._gui_angle,
+        self._gui_distance,
+        self._gui_target,
+        self._gui_speed,
+      ):
+
         @handle.on_update
         def _(_ev) -> None:
           self._shoot_requested = True
