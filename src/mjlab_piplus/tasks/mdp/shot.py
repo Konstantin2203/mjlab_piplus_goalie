@@ -11,8 +11,9 @@ it would see it via a camera (Lags are currently not being used).
 from __future__ import annotations
 
 import math
+from collections.abc import Callable
 from dataclasses import dataclass
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 import torch
 from mjlab.entity import Entity
@@ -23,6 +24,7 @@ from mjlab_piplus.tasks.mdp.goalie import ball_saved, goal_conceded
 from mjlab_piplus.objects import BALL_RADIUS
 
 if TYPE_CHECKING:
+  import viser
   from mjlab.envs.manager_based_rl_env import ManagerBasedRlEnv
   from mjlab.viewer.debug_visualizer import DebugVisualizer
 
@@ -59,6 +61,8 @@ class ShotCommand(CommandTerm):
     self.metrics["shots"] = torch.zeros(self.num_envs, device=self.device)
     for name in ("ball_saved", "goal_conceded"):
       self.metrics[name] = torch.zeros(self.num_envs, device=self.device)
+
+    # TODO: Initialize GUI componenets 
 
   # Command for the goalie (empty on purpose because he should just see the ball through
   # shot_ball_state)
@@ -103,6 +107,8 @@ class ShotCommand(CommandTerm):
     start = torch.stack([self.cfg.goal_x + dist, side], dim=1)
 
     target_y = torch.empty(n, device=self.device).uniform_(*self.cfg.target_y_range)
+    # TODO: Move speed up?
+    # TODO: Replace random values with slider values
     target = torch.stack(
       [torch.full_like(target_y, self.cfg.goal_x), target_y], dim=1
     )
@@ -124,6 +130,7 @@ class ShotCommand(CommandTerm):
 
   # Runs through every control step, reads ball state and converts into robot frame
   def _update_command(self) -> None:
+    # TODO: Place requested shot from the GUI
     self._apply_pending_placement()
 
     pos_w = self.ball.data.root_link_pos_w[:, :2]
@@ -161,7 +168,12 @@ class ShotCommand(CommandTerm):
     self.metrics["ball_saved"][:] = torch.maximum(self.metrics["ball_saved"], ball_saved(env).float())
     self.metrics["goal_conceded"][:] = torch.maximum(self.metrics["goal_conceded"], goal_conceded(env).float())
     
+  # TODO: create_gui()
 
+  # TODO: _gui_active()
+
+  # TODO: _apply_gui_shot()
+  
   # Arrow for ball in simulation
   def _debug_vis_impl(self, visualizer: DebugVisualizer) -> None:
     env_indices = visualizer.get_env_indices(self.num_envs)
