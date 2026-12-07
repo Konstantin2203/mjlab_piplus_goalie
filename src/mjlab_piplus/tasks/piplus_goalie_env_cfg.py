@@ -151,7 +151,7 @@ def piplus_goalie_env_cfg(
   ##
 
   commands: dict[str, CommandTermCfg] = {
-    "shot": pi_mdp.ShotCommandCfg(goal_x=-0.2, speed_range=(1.0, 5.0)),
+    "shot": pi_mdp.ShotCommandCfg(goal_x=-0.2, speed_range=(2.0, 3.0)),
   }
 
   ##
@@ -360,8 +360,7 @@ def piplus_goalie_env_cfg(
     "goal_proximity": RewardTermCfg(
       func=pi_mdp.goal_proximity,
       weight=-2,
-    ),
-    
+    ), 
     "ball_away": RewardTermCfg(
       func=pi_mdp.reward_after_event,
       weight=2,
@@ -487,7 +486,9 @@ def piplus_goalie_env_cfg(
   ##
   # Curriculum
   ##
-  curriculum = {}
+  curriculum = {
+    "shot": CurriculumTermCfg(func=pi_mdp.shot_curriculum),
+  }
 
   ##
   # Sensors

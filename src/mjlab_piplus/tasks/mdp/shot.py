@@ -204,7 +204,7 @@ class ShotCommand(CommandTerm):
       )
       # How far from the goal center the ball starts (radius of the half circle).
       self._gui_distance = server.gui.add_slider(
-        "shot_distance", min=0.5, max=8.0, step=0.1, initial_value=3.0
+        "shot_distance", min=1.5, max=8.0, step=0.1, initial_value=3.0
       )
       # Where the ball goes: y on the goal line (posts at +-0.9 m).
       self._gui_target = server.gui.add_slider(

@@ -23,6 +23,7 @@ __all__ = [
   "reward_weight",
   "reward_param_linear",
   "commands_vel_multi",
+  "shot_curriculum",
 ]
 
 
@@ -197,4 +198,45 @@ def commands_vel_multi(
     "lin_vel_y_max": torch.tensor(cfg.ranges.lin_vel_y[1]),
     "ang_vel_z_min": torch.tensor(cfg.ranges.ang_vel_z[0]),
     "ang_vel_z_max": torch.tensor(cfg.ranges.ang_vel_z[1]),
+  }
+
+
+
+def _lerp_range(
+  start: tuple[float, float], end: tuple[float, float], progress: float
+) -> tuple[float, float]:
+  """Moves a (low, high) range linearly from start to end (progress 0-1)."""
+  return (
+    start[0] + progress * (end[0] - start[0]),
+    start[1] + progress * (end[1] - start[1]),
+  ) 
+
+def shot_curriculum(
+  env: ManagerBasedRlEnv,
+  env_ids: torch.Tensor,
+  command_name: str = "shot",
+  ramp_steps: int = 40000,
+  speed_start: tuple[float, float] = (1.0, 4.0),
+  speed_end: tuple[float, float] = (3.0, 10.0),
+  angle_start: tuple[float, float] = (70.0, 110.0),
+  angle_end: tuple[float, float] = (0.0, 180.0),
+  distance_start: tuple[float, float] = (3.0, 4.0),
+  distance_end: tuple[float, float] = (1.5, 6.0),
+) -> dict[str, torch.Tensor]:
+  """Makes the shots harder over training: faster, more from the side and closer."""
+  del env_ids 
+
+  progress = min(env.common_step_counter / ramp_steps, 1.0)
+  cfg = env.command_manager.get_term(command_name).cfg
+  cfg.speed_range = _lerp_range(speed_start, speed_end, progress)
+  cfg.angle_range = _lerp_range(angle_start, angle_end, progress)
+  cfg.distance_range = _lerp_range(distance_start, distance_end, progress)
+  return {
+    "progress": torch.tensor(progress),
+    "speed_min": torch.tensor(cfg.speed_range[0]),
+    "speed_max": torch.tensor(cfg.speed_range[1]),
+    "angle_min": torch.tensor(cfg.angle_range[0]),
+    "angle_max": torch.tensor(cfg.angle_range[1]),
+    "distance_min": torch.tensor(cfg.distance_range[0]),
+    "distance_max": torch.tensor(cfg.distance_range[1]),
   }
