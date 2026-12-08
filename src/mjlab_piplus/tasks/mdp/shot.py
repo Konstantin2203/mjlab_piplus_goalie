@@ -1,6 +1,6 @@
 """Shot command: automatic shots on goal for training the goalie.
 
-The ball is placed 2-4 meters in front of the goal at a random position
+The ball is placed on a half circle around the goal center at a random angle and distance
 and launched towards a random point on the goal line at a random speed.
 
 The goalie gets no command, so the policy learns nothing about target or
@@ -178,11 +178,13 @@ class ShotCommand(CommandTerm):
 
   def _update_metrics(self) -> None:
     env = self._env
+    # Skip the first steps of an episode because the ball may be where the last ep left it
+    valid = env.episode_length_buf > 2
     self.metrics["ball_saved"][:] = torch.maximum(
-      self.metrics["ball_saved"], ball_saved(env).float()
+      self.metrics["ball_saved"], (ball_saved(env) & valid).float()
     )
     self.metrics["goal_conceded"][:] = torch.maximum(
-      self.metrics["goal_conceded"], goal_conceded(env).float()
+      self.metrics["goal_conceded"], (goal_conceded(env) & valid).float()
     )
 
   def create_gui(
