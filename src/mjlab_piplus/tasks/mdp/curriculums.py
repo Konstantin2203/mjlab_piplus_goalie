@@ -217,11 +217,13 @@ def shot_curriculum(
   command_name: str = "shot",
   ramp_steps: int = 60000,
   speed_start: tuple[float, float] = (1.0, 4.0),
-  speed_end: tuple[float, float] = (3.0, 10.0),
+  speed_end: tuple[float, float] = (3.0, 8.0),
   angle_start: tuple[float, float] = (70.0, 110.0),
   angle_end: tuple[float, float] = (0.0, 180.0),
   distance_start: tuple[float, float] = (3.0, 4.0),
   distance_end: tuple[float, float] = (1.5, 6.0),
+  target_start: tuple[float, float] = (-0.9, 0.9),
+  target_end: tuple[float, float] = (-1.1, 1.1),
 ) -> dict[str, torch.Tensor]:
   """Makes the shots harder over training: faster, more from the side and closer."""
   del env_ids 
@@ -231,6 +233,7 @@ def shot_curriculum(
   cfg.speed_range = _lerp_range(speed_start, speed_end, progress)
   cfg.angle_range = _lerp_range(angle_start, angle_end, progress)
   cfg.distance_range = _lerp_range(distance_start, distance_end, progress)
+  cfg.target_range = _lerp_range(target_start, target_end, progress)
   return {
     "progress": torch.tensor(progress),
     "speed_min": torch.tensor(cfg.speed_range[0]),
@@ -239,4 +242,6 @@ def shot_curriculum(
     "angle_max": torch.tensor(cfg.angle_range[1]),
     "distance_min": torch.tensor(cfg.distance_range[0]),
     "distance_max": torch.tensor(cfg.distance_range[1]),
+    "target_min": torch.tensor(cfg.target_range[0]),
+    "target_max": torch.tensor(cfg.target_range[1]),
   }
