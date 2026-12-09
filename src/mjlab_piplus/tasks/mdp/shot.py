@@ -31,6 +31,9 @@ if TYPE_CHECKING:
 # Speed groups for the save rate by shot speed (m/s)
 SPEED_BINS = {"slow": (0.0, 3.0), "medium": (3.0, 4.5), "fast": (4.5, 100.0)}
 
+# Angle groups for the save rate by shot angle 
+ANGLE_BINS = {"left": (0.0, 60.0), "front": (60.0, 120.0), "right": (120.0, 180.1)}
+
 __all__ = [
   "ShotCommand",
   "ShotCommandCfg",
@@ -53,6 +56,7 @@ class ShotCommand(CommandTerm):
 
     self.target_y = torch.zeros(self.num_envs, device=self.device)
     self.shot_speed = torch.zeros(self.num_envs, device=self.device)
+    self.shot_angle = torch.zeros(self.num_envs, device=self.device)
 
     self._pending_place = torch.zeros(
       self.num_envs, dtype=torch.bool, device=self.device
@@ -67,6 +71,10 @@ class ShotCommand(CommandTerm):
       self.metrics[name] = torch.zeros(self.num_envs, device=self.device)
 
     for name in SPEED_BINS:
+      self.metrics[f"shots_{name}"] = torch.zeros(self.num_envs, device=self.device)
+      self.metrics[f"saved_{name}"] = torch.zeros(self.num_envs, device=self.device)
+
+    for name in ANGLE_BINS:
       self.metrics[f"shots_{name}"] = torch.zeros(self.num_envs, device=self.device)
       self.metrics[f"saved_{name}"] = torch.zeros(self.num_envs, device=self.device)
 
@@ -136,6 +144,7 @@ class ShotCommand(CommandTerm):
     self._write_ball(env_ids, origin + start, vel)
     self.target_y[env_ids] = target_y
     self.shot_speed[env_ids] = speed
+    self.shot_angle[env_ids] = torch.rad2deg(angle)
     self.metrics["shots"][env_ids] += 1.0
     self._pending_place[env_ids] = False
 
@@ -193,12 +202,20 @@ class ShotCommand(CommandTerm):
     self.metrics["goal_conceded"][:] = torch.maximum(
       self.metrics["goal_conceded"], (goal_conceded(env) & valid).float()
     )
+    
     # Save rate by shot speed: saved_/ shots in W&B
     for name, (low, high) in SPEED_BINS.items():
       in_bin = ((self.shot_speed >= low) & (self.shot_speed < high) & valid).float()
       self.metrics[f"shots_{name}"][:] = torch.maximum(self.metrics[f"shots_{name}"], in_bin)
       self.metrics[f"saved_{name}"][:] = torch.maximum(
         self.metrics[f"saved_{name}"], in_bin * self.metrics["ball_saved"]
+      )
+
+    for name, (low, high) in ANGLE_BINS.items():
+      in_bin = ((self.shot_angle >= low) & (self.shot_angle < high) & valid).float()
+      self.metrics[f"shots_{name}"][:] = torch.maximum(self.metrics[f"shots_{name}"], in_bin)
+      self.metrics[f"saved_{name}"][:] = torch.maximum(
+      self.metrics[f"saved_{name}"], in_bin * self.metrics["ball_saved"]
       )
 
   def create_gui(
