@@ -215,7 +215,7 @@ def shot_curriculum(
   env: ManagerBasedRlEnv,
   env_ids: torch.Tensor,
   command_name: str = "shot",
-  ramp_steps: int = 60000,
+  ramp_steps: int = 80000,
   speed_start: tuple[float, float] = (1.0, 4.0),
   speed_end: tuple[float, float] = (2.0, 6.0),
   angle_start: tuple[float, float] = (70.0, 110.0),
