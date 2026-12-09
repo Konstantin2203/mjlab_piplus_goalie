@@ -217,7 +217,7 @@ def shot_curriculum(
   command_name: str = "shot",
   ramp_steps: int = 60000,
   speed_start: tuple[float, float] = (1.0, 4.0),
-  speed_end: tuple[float, float] = (3.0, 6.0),
+  speed_end: tuple[float, float] = (2.0, 6.0),
   angle_start: tuple[float, float] = (70.0, 110.0),
   angle_end: tuple[float, float] = (0.0, 180.0),
   distance_start: tuple[float, float] = (3.0, 4.0),
