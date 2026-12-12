@@ -126,6 +126,10 @@ def _ball_xy_local(env):
   ball = env.scene["ball"]
   return ball.data.root_link_pos_w[:, :2] - env.scene.env_origins[:, :2]
 
+def _shot_active(env, command_name="shot"):
+  """True once the ball was actually shot (not during pre-roll / waiting)."""
+  return env.command_manager.get_term(command_name).shot_active
+
 
 def goal_conceded(env, goal_x=GOAL_X, half_width=GOAL_HALF_WIDTH):
   """Goal: the whole ball is behind the goal line, between the posts."""
@@ -163,7 +167,7 @@ def ball_saved(env, goal_x=GOAL_X, away_speed=0.1, stop_speed=0.1, near_dist=0.5
   )
   stopped_near = (speed < stop_speed) & (dist_to_robot < near_dist)
 
-  return in_front & (moving_away | stopped_near)
+  return in_front & (moving_away | stopped_near) & _shot_active(env)
 
 
 ##
@@ -178,7 +182,8 @@ def ball_proximity(env, near_dist=1.0, std=0.3):
   d = torch.norm(
     ball.data.root_link_pos_w[:, :2] - robot.data.root_link_pos_w[:, :2], dim=1
   )
-  return torch.where(d < near_dist, torch.exp(-((d / std) ** 2)), torch.zeros_like(d))
+  reward = torch.where(d < near_dist, torch.exp(-((d / std) ** 2)), torch.zeros_like(d))
+  return reward * _shot_active(env).float()
 
 
 def goal_proximity(env, goal_x=GOAL_X, max_forward=1, max_side=0.9):

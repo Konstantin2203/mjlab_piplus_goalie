@@ -1,11 +1,16 @@
 """Shot command: automatic shots on goal for training the goalie.
 
-The ball is placed on a half circle around the goal center at a random angle and distance
-and launched towards a random point on the goal line at a random speed.
+Sequence per shot (per env):
+
+1. PLACE:   The ball is placed at a random position in front of the goal.
+2. ROLLING: It rolls to a random nearby point (``roll_distance_range``).
+3. WAITING: It lies still there for a random time (``wait_time_range``).
+4. SHOT:    From wherever it lies, it is launched towards a random point on the
+            goal line at a random speed.
 
 The goalie gets no command, so the policy learns nothing about target or
 speed in advance, so it only sees the ball through ``shot_ball_state`` like
-it would see it via a camera (Lags are currently not being used).
+it would see it via a camera.
 """
 
 from __future__ import annotations
@@ -40,6 +45,11 @@ __all__ = [
   "shot_ball_state",
 ]
 
+# shot phases
+PHASE_IDLE = 0  # nothing happening (before first placement) 
+PHASE_ROLLING = 1
+PHASE_WAITING = 2
+PHASE_SHOT = 3
 
 class ShotCommand(CommandTerm):
   cfg: ShotCommandCfg
@@ -62,6 +72,14 @@ class ShotCommand(CommandTerm):
       self.num_envs, dtype=torch.bool, device=self.device
     )
 
+    # Current phase of each env (rolling -> waiting -> shot)
+    self._phase = torch.full(
+      (self.num_envs,), PHASE_IDLE, dtype=torch.long, device=self.device
+    )
+    self._phase_timer = torch.zeros(self.num_envs, device=self.device) # how many seconds are left until the next phase
+    self._roll_target_w = torch.zeros(self.num_envs, 2, device=self.device)
+    self._roll_dir = torch.zeros(self.num_envs, 2, device=self.device)
+
     self._wrote = torch.zeros(self.num_envs, dtype=torch.bool, device=self.device)
     self._wrote_pos = torch.zeros(self.num_envs, 2, device=self.device)
     self._wrote_vel = torch.zeros(self.num_envs, 2, device=self.device)
@@ -83,6 +101,7 @@ class ShotCommand(CommandTerm):
     self._gui_distance: viser.GuiSliderHandle | None = None
     self._gui_target: viser.GuiSliderHandle | None = None
     self._gui_speed: viser.GuiSliderHandle | None = None
+    self._gui_preroll: viser.GuiCheckboxHandle | None = None
     self._gui_get_env_idx: Callable[[], int] | None = None
     self._shoot_requested = False
 
@@ -96,6 +115,19 @@ class ShotCommand(CommandTerm):
   @property
   def ball_state_b(self) -> torch.Tensor:
     return torch.cat([self.ball_pos_b, self.ball_vel_b], dim=1)
+
+  # Use this to gate rewards/terminations that should only count for the real shot.
+  @property
+  def shot_active(self) -> torch.Tensor:
+    return self._phase == PHASE_SHOT
+
+  @property
+  def phase(self) -> torch.Tensor:
+    return self._phase 
+
+  # Generates a random number out of a defined range
+  def _uniform(self, n: int, rng: tuple[float, float]) -> torch.Tensor:
+    return torch.empty(n, device=self.device).uniform_(*rng)
 
   # Teleports ball to position with velocity
   def _write_ball(
@@ -116,7 +148,8 @@ class ShotCommand(CommandTerm):
     self._wrote_pos[env_ids] = pos_xy
     self._wrote_vel[env_ids] = vel_xy
 
-  # Creates a new shot for envs
+  # Samples a new shot for envs: shot position, target and speed.
+  # Then either starts the pre-roll or shoots immediately.
   def _apply_pending_placement(self) -> None:
     env_ids = self._pending_place.nonzero().flatten()  # List of envs that need a shot
     if len(env_ids) == 0:
@@ -124,33 +157,117 @@ class ShotCommand(CommandTerm):
     n = len(env_ids)  # Number of shots
     origin = self._env.scene.env_origins[env_ids, :2]  # Center of each needed env
 
-    dist = torch.empty(n, device=self.device).uniform_(*self.cfg.distance_range)
-    angle = torch.deg2rad(torch.empty(n, device=self.device).uniform_(*self.cfg.angle_range))
-    start = torch.stack([self.cfg.goal_x + dist * torch.sin(angle), dist * torch.cos(angle)], dim=1)
+    dist = self._uniform(n, self.cfg.distance_range)
+    angle = torch.deg2rad(self._uniform(n, self.cfg.angle_range))
+    shot_start = torch.stack(
+      [self.cfg.goal_x + dist * torch.sin(angle), dist * torch.cos(angle)], dim=1
+    )
 
-    target_y = torch.empty(n, device=self.device).uniform_(*self.cfg.target_y_range)
-    speed = torch.empty(n, device=self.device).uniform_(*self.cfg.speed_range)
+    target_y = self._uniform(n, self.cfg.target_y_range)
+    speed = self._uniform(n, self.cfg.speed_range)
 
-    self._apply_gui_shot(env_ids, start, target_y, speed)
+    gui_mask = self._apply_gui_shot(env_ids, shot_start, target_y, speed)
 
-    target = torch.stack([torch.full_like(target_y, self.cfg.goal_x), target_y], dim=1)
-
-    direction = target - start
-    direction = direction / torch.norm(
-      direction, dim=1, keepdim=True
-    )  # Dividing through vectors lenght to keep direction but get length 1
-    vel = direction * speed.unsqueeze(1)
-
-    self._write_ball(env_ids, origin + start, vel)
+  
     self.target_y[env_ids] = target_y
     self.shot_speed[env_ids] = speed
     self.shot_angle[env_ids] = torch.rad2deg(angle)
-    self.metrics["shots"][env_ids] += 1.0
     self._pending_place[env_ids] = False
+
+    if self.cfg.preroll_enabled:
+      if self._gui_preroll_active():
+        preroll = torch.ones_like(gui_mask) # GUI shots also roll first
+      else:
+        preroll = ~gui_mask  # GUI shots are shot directly
+    else:
+      preroll = torch.zeros_like(gui_mask)
+
+    direct = ~preroll
+    if bool(direct.any()):
+      self._shoot(env_ids[direct], origin[direct] + shot_start[direct]) # instant shot
+    if bool(preroll.any()):
+      self._start_roll(env_ids[preroll], origin[preroll], shot_start[preroll]) # roll phase
+
+  # Places the ball at a random point near the shot position and lets it roll there
+  def _start_roll(
+    self, env_ids: torch.Tensor, origin: torch.Tensor, roll_target: torch.Tensor
+    ) -> None:
+    n = len(env_ids)
+    roll_dist = self._uniform(n, self.cfg.roll_distance_range)
+    roll_angle = self._uniform(n, (0.0, 2.0 * math.pi))
+    u = torch.stack([torch.cos(roll_angle), torch.sin(roll_angle)], dim=1)
+  
+    # Placement point: roll_dist away from the shot position in a random direction
+    place = roll_target - roll_dist.unsqueeze(1) * u
+    # Never place the ball in / too close to the goal
+    place[:, 0] = place[:, 0].clamp(min=self.cfg.goal_x + self.cfg.min_place_x_offset)
+  
+    delta = roll_target - place
+    direction = delta / torch.norm(delta, dim=1, keepdim=True).clamp_min(1e-6)
+    roll_speed = self._uniform(n, self.cfg.roll_speed_range)
+  
+    self._write_ball(env_ids, origin + place, direction * roll_speed.unsqueeze(1))
+    self._roll_target_w[env_ids] = origin + roll_target
+    self._roll_dir[env_ids] = direction
+    self._phase[env_ids] = PHASE_ROLLING
+    self._phase_timer[env_ids] = self.cfg.roll_timeout 
+
+  # Shoots the ball from start_w (world xy) towards the stored target on the goal line
+  def _shoot(self, env_ids: torch.Tensor, start_w: torch.Tensor) -> None:
+    origin = self._env.scene.env_origins[env_ids, :2]
+    target_y = self.target_y[env_ids]
+    target = origin + torch.stack(
+      [torch.full_like(target_y, self.cfg.goal_x), target_y], dim=1
+    )
+
+    direction = target - start_w
+    direction = direction / torch.norm(direction, dim=1, keepdim=True).clamp_min(
+      1e-6
+    )  # Dividing through vectors length to keep direction but get length 1
+    vel = direction * self.shot_speed[env_ids].unsqueeze(1)
+
+    self._write_ball(env_ids, start_w, vel)
+    self._phase[env_ids] = PHASE_SHOT
+    self.metrics["shots"][env_ids] += 1.0
+
+  # Advances rolling -> waiting -> shot
+  def _advance_phases(self) -> None:
+    dt = self._env.step_dt
+    self._phase_timer -= dt
+
+    pos_w = self.ball.data.root_link_pos_w[:, :2].clone()
+    vel_w = self.ball.data.root_link_lin_vel_w[:, :2]
+    # Envs written this step still have stale sim data -> skip them for one step
+    not_fresh = ~self._wrote 
+
+    # ROLLING: stop when the target is reached/passed, the ball stalls, or timeout
+    rolling = (self._phase == PHASE_ROLLING) & not_fresh
+    if bool(rolling.any()):
+      progress = ((pos_w - self._roll_target_w) * self._roll_dir).sum(dim=1)
+      arrived = progress >= 0.0
+      stalled = torch.norm(vel_w, dim=1) < self.cfg.roll_stop_speed
+      timeout = self._phase_timer <= 0.0
+      stop = rolling & (arrived | stalled | timeout)
+      ids = stop.nonzero().flatten()
+      if len(ids) > 0:
+        # Arrived: put it exactly on the target; stalled/timeout: freeze where it is
+        stop_pos = torch.where(
+        arrived[ids].unsqueeze(1), self._roll_target_w[ids], pos_w[ids]
+        )
+        self._write_ball(ids, stop_pos, torch.zeros_like(stop_pos))
+        self._phase[ids] = PHASE_WAITING
+        self._phase_timer[ids] = self._uniform(len(ids), self.cfg.wait_time_range)
+
+    # WAITING: shoot from where the ball lies once the wait time is over
+    waiting = (self._phase == PHASE_WAITING) & ~self._wrote
+    ids = (waiting & (self._phase_timer <= 0.0)).nonzero().flatten()
+    if len(ids) > 0:
+      self._shoot(ids, pos_w[ids])
 
   # Called if new command is needed in some envs
   def _resample_command(self, env_ids: torch.Tensor) -> None:
     self._pending_place[env_ids] = True
+    self._phase[env_ids] = PHASE_IDLE
 
   # Runs through every control step, reads ball state and converts into robot frame
   def _update_command(self) -> None:
@@ -161,6 +278,7 @@ class ShotCommand(CommandTerm):
         self._pending_place[self._gui_get_env_idx()] = True
 
     self._apply_pending_placement()
+    self._advance_phases()
 
     pos_w = self.ball.data.root_link_pos_w[:, :2]
     vel_w = self.ball.data.root_link_lin_vel_w[:, :2]
@@ -174,7 +292,7 @@ class ShotCommand(CommandTerm):
     base_xy = self.robot.data.root_link_pos_w[:, :2]
     heading = self.robot.data.heading_w
     cos_h, sin_h = torch.cos(heading), torch.sin(heading)
-    delta = pos_w - base_xy  # Vektor robot to ball
+    delta = pos_w - base_xy  # Vector robot to ball
     # x becomes direction of robot
     self.ball_pos_b = torch.stack(
       [
@@ -196,23 +314,25 @@ class ShotCommand(CommandTerm):
     env = self._env
     # Skip the first steps of an episode because the ball may be where the last ep left it
     valid = env.episode_length_buf > 2
+    # Only count saves/goals once the ball was actually shot (not during the pre-roll)
+    active = self.shot_active.float()
     self.metrics["ball_saved"][:] = torch.maximum(
-      self.metrics["ball_saved"], (ball_saved(env) & valid).float()
+      self.metrics["ball_saved"], (ball_saved(env) & valid).float() * active
     )
     self.metrics["goal_conceded"][:] = torch.maximum(
-      self.metrics["goal_conceded"], (goal_conceded(env) & valid).float()
+      self.metrics["goal_conceded"], (goal_conceded(env) & valid).float() * active
     )
     
-    # Save rate by shot speed: saved_/ shots in W&B
+    # Save rate by shot speed: saved_<bin>/ shots_<bin> in W&B
     for name, (low, high) in SPEED_BINS.items():
-      in_bin = ((self.shot_speed >= low) & (self.shot_speed < high) & valid).float()
+      in_bin = ((self.shot_speed >= low) & (self.shot_speed < high) & self.shot_active).float()
       self.metrics[f"shots_{name}"][:] = torch.maximum(self.metrics[f"shots_{name}"], in_bin)
       self.metrics[f"saved_{name}"][:] = torch.maximum(
         self.metrics[f"saved_{name}"], in_bin * self.metrics["ball_saved"]
       )
 
     for name, (low, high) in ANGLE_BINS.items():
-      in_bin = ((self.shot_angle >= low) & (self.shot_angle < high) & valid).float()
+      in_bin = ((self.shot_angle >= low) & (self.shot_angle < high) & self.shot_active).float()
       self.metrics[f"shots_{name}"][:] = torch.maximum(self.metrics[f"shots_{name}"], in_bin)
       self.metrics[f"saved_{name}"][:] = torch.maximum(
       self.metrics[f"saved_{name}"], in_bin * self.metrics["ball_saved"]
@@ -246,11 +366,14 @@ class ShotCommand(CommandTerm):
       self._gui_speed = server.gui.add_slider(
         "shot_speed", min=1.0, max=10.0, step=0.5, initial_value=3.0
       )
+      self._gui_preroll = server.gui.add_checkbox("Pre-roll", initial_value=False)
+
       for handle in (
         self._gui_angle,
         self._gui_distance,
         self._gui_target,
         self._gui_speed,
+        self._gui_preroll,
       ):
 
         @handle.on_update
@@ -262,16 +385,22 @@ class ShotCommand(CommandTerm):
   def _gui_active(self) -> bool:
     return self._gui_enabled is not None and self._gui_enabled.value
 
+  def _gui_preroll_active(self) -> bool:
+    return self._gui_preroll is not None and self._gui_preroll.value
+  
   def _apply_gui_shot(
     self,
     env_ids: torch.Tensor,
     start: torch.Tensor,
     target_y: torch.Tensor,
     speed: torch.Tensor,
-  ) -> None:
-    """Overwrite start, target_y and speed (in place) for the env shown in the viewer."""
+  ) -> torch.Tensor:
+    """Overwrite start, target_y and speed (in place) for the env shown in the viewer.
+    Returns a bool mask (over env_ids) of the envs that were overwritten.
+    """
+    mask = torch.zeros(len(env_ids), dtype=torch.bool, device=self.device)
     if not self._gui_active():
-      return
+      return mask
     assert self._gui_get_env_idx is not None
     assert self._gui_angle is not None
     assert self._gui_distance is not None
@@ -279,7 +408,7 @@ class ShotCommand(CommandTerm):
     assert self._gui_speed is not None
     mask = env_ids == self._gui_get_env_idx()
     if not bool(mask.any()):
-      return
+      return mask
 
     angle = math.radians(self._gui_angle.value)
     dist = self._gui_distance.value
@@ -287,6 +416,7 @@ class ShotCommand(CommandTerm):
     start[mask, 1] = dist * math.cos(angle)
     target_y[mask] = self._gui_target.value
     speed[mask] = self._gui_speed.value
+    return mask
 
   # Arrow for ball in simulation
   def _debug_vis_impl(self, visualizer: DebugVisualizer) -> None:
@@ -297,10 +427,13 @@ class ShotCommand(CommandTerm):
 
     pos = self.ball.data.root_link_pos_w[:, :2].cpu().numpy()
     vel = self.ball.data.root_link_lin_vel_w[:, :2].cpu().numpy()
+    phase = self._phase.cpu().numpy()
     for i in env_indices:
       start = np.array([pos[i, 0], pos[i, 1], BALL_RADIUS])
       end = start + 0.3 * np.array([vel[i, 0], vel[i, 1], 0.0])
-      visualizer.add_arrow(start, end, color=(1.0, 0.4, 0.0, 0.9), width=0.02)
+      color = (1.0, 0.4, 0.0, 0.9) if phase[i] == PHASE_SHOT else (0.2, 0.5, 1.0, 0.9)
+      visualizer.add_arrow(start, end, color=color, width=0.02)
+      
 
 
 @dataclass(kw_only=True)
@@ -314,6 +447,16 @@ class ShotCommandCfg(CommandTermCfg):
   angle_range: tuple[float, float] = (30.0, 150.0)
   target_y_range: tuple[float, float] = (-1.1, 1.1)
   speed_range: tuple[float, float] = (1.0, 5.0)
+
+  
+  # Pre-roll: ball is placed nearby, rolls to the shot position, waits, then is shot
+  preroll_enabled: bool = True
+  roll_distance_range: tuple[float, float] = (0.3, 2.0)  # placement -> shot position [m]
+  roll_speed_range: tuple[float, float] = (0.5, 2.0)  # [m/s]
+  roll_stop_speed: float = 0.05  # below this the ball counts as stopped [m/s]
+  roll_timeout: float = 3.0  # max rolling time before it is stopped [s]
+  wait_time_range: tuple[float, float] = (0.01, 1.5)  # lying still before the shot [s]
+  min_place_x_offset: float = 0.8  # placement at least this far in front of goal [m]
 
   resampling_time_range: tuple[float, float] = (1.0e9, 1.0e9)
 
