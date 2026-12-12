@@ -581,7 +581,7 @@ def piplus_goalie_env_cfg(
       ccd_iterations=500,
     ),
   )
-  episode_length_s = 8.0
+  episode_length_s = 12.0
   if play:
     scene.num_envs = 1
     events = {  # remove other dr in play mode
