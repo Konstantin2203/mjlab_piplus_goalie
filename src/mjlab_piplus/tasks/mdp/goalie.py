@@ -26,6 +26,7 @@ __all__ = [
   "return_to_start_position",
   "facing_away",
   "kick_direction",
+  "height_below_min",
 ]
 
 # x position of the goal line. Must match the pos of goal line / posts
@@ -254,6 +255,16 @@ def saved_stance(
 
   return r_height * r_feet
 
+def height_below_min(
+    env,
+    asset_cfg,
+    min_height=0.25,
+):
+  """Penalty when the base drops below min_height"""
+  robot = env.scene[asset_cfg.name]
+  height = robot.data.root_link_pos_w[:, 2]
+  
+  return (min_height - height).clamp(min=0.0)
 
 def return_to_start_position(env, position_x=0.0, position_y=0.0, std=0.3):
   """Reward when robot returns to start position"""

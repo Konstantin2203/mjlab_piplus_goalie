@@ -418,6 +418,14 @@ def piplus_goalie_env_cfg(
         "delay_s": 0.5,
       },
     ),
+    "min_height": RewardTermCfg(
+      func=pi_mdp.height_below_min,
+      weight=-10,
+      params={
+        "asset_cfg": SceneEntityCfg("robot", body_names=("base_link",)),
+        "min_height": 0.25,
+      },
+    ),
     # safety rewards
     "joint_acc_l2": RewardTermCfg(func=mdp.joint_acc_l2, weight=-2.5e-7),
     "joint_pos_limits": RewardTermCfg(func=mdp.joint_pos_limits, weight=-10.0),
