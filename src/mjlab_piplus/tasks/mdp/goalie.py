@@ -86,6 +86,7 @@ class reward_after_event:
 
   def __call__(self, env, condition, reward_fn, delay_s=0.0, **reward_params):
     step = env.episode_length_buf
+    self.event_step[step <= 1] = -1
     first = condition(env) & (self.event_step < 0)
     self.event_step[first] = step[first]
     delay_steps = int(round(delay_s / env.step_dt))
