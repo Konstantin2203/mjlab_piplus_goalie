@@ -165,7 +165,7 @@ def piplus_goalie_env_cfg(
   ##
 
   commands: dict[str, CommandTermCfg] = {
-    "shot": pi_mdp.ShotCommandCfg(goal_x=-0.2, speed_range=(2.0, 6.0)),
+    "shot": pi_mdp.ShotCommandCfg(goal_x=-0.2, speed_range=(2.0, 6.0), preroll_enabled=False),
   }
 
   ##
