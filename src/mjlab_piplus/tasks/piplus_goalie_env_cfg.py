@@ -165,7 +165,7 @@ def piplus_goalie_env_cfg(
   ##
 
   commands: dict[str, CommandTermCfg] = {
-    "shot": pi_mdp.ShotCommandCfg(goal_x=-0.2, speed_range=(2.0, 6.0), preroll_enabled=False),
+    "shot": pi_mdp.ShotCommandCfg(goal_x=-0.2, speed_range=(2.0, 6.0)),
   }
 
   ##
@@ -425,6 +425,10 @@ def piplus_goalie_env_cfg(
         "asset_cfg": SceneEntityCfg("robot", body_names=("base_link",)),
         "min_height": 0.25,
       },
+    ),
+    "goalie_positioning":RewardTermCfg(
+      func=pi_mdp.goalie_positioning,
+      weight=3,
     ),
     # safety rewards
     "joint_acc_l2": RewardTermCfg(func=mdp.joint_acc_l2, weight=-2.5e-7),

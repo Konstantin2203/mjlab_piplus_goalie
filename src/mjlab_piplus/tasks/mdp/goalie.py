@@ -27,6 +27,7 @@ __all__ = [
   "facing_away",
   "kick_direction",
   "height_below_min",
+  "goalie_positioning",
 ]
 
 # x position of the goal line. Must match the pos of goal line / posts
@@ -280,6 +281,19 @@ def facing_away(env):
   """Punishing the robot when its not facing the opposition's goal"""
   heading = env.scene["robot"].data.heading_w
   return (-torch.cos(heading)).clamp(min=0.0)
+
+def goalie_positioning(env, command_name="shot", std=0.2):
+  """Reward for standing on the line between ball and goal center before the shot"""
+  term = env.command_manager.get_term(command_name)
+  origin = env.scene.env_origins[:, :2]
+  robot = env.scene["robot"].data.root_link_pos_w[:, :2] - origin
+  ball = _ball_xy_local(env)
+
+  frac = (robot[:, 0] - GOAL_X) / (ball[:, 0] - GOAL_X).clamp(min=0.1)
+  ideal_y = ball[:, 1] * frac
+  r = torch.exp(-((robot[:, 1] - ideal_y) / std) ** 2)
+  before_shot = (term.phase == 1) | (term.phase == 2)
+  return r * before_shot.float()
 
 
 ##
