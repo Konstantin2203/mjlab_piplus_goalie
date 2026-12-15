@@ -178,7 +178,9 @@ class ShotCommand(CommandTerm):
       if self._gui_preroll_active():
         preroll = torch.ones_like(gui_mask) # GUI shots also roll first
       else:
-        preroll = ~gui_mask  # GUI shots are shot directly
+        # Per shot: roll first with probability preroll_prob (GUI shots are shot directly)
+        roll_now = torch.rand(n, device=self.device) < self.cfg.preroll_prob
+        preroll = roll_now & ~gui_mask
     else:
       preroll = torch.zeros_like(gui_mask)
 
@@ -451,6 +453,8 @@ class ShotCommandCfg(CommandTermCfg):
   
   # Pre-roll: ball is placed nearby, rolls to the shot position, waits, then is shot
   preroll_enabled: bool = True
+  # Share of shots that roll first (0 = none, 1 = all)
+  preroll_prob: float = 1.0
   roll_distance_range: tuple[float, float] = (0.3, 2.0)  # placement -> shot position [m]
   roll_speed_range: tuple[float, float] = (0.5, 2.0)  # [m/s]
   roll_stop_speed: float = 0.05  # below this the ball counts as stopped [m/s]

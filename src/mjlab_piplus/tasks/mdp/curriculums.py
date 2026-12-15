@@ -234,8 +234,10 @@ def shot_curriculum(
   cfg.angle_range = _lerp_range(angle_start, angle_end, progress)
   cfg.distance_range = _lerp_range(distance_start, distance_end, progress)
   cfg.target_range = _lerp_range(target_y_start, target_y_end, progress)
+  cfg.preroll_prob = progress
   return {
     "progress": torch.tensor(progress),
+    "preroll_prob": torch.tensor(cfg.preroll_prob),
     "speed_min": torch.tensor(cfg.speed_range[0]),
     "speed_max": torch.tensor(cfg.speed_range[1]),
     "angle_min": torch.tensor(cfg.angle_range[0]),
