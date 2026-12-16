@@ -186,7 +186,7 @@ def ball_proximity(env, near_dist=1.0, std=0.3):
     ball.data.root_link_pos_w[:, :2] - robot.data.root_link_pos_w[:, :2], dim=1
   )
   reward = torch.where(d < near_dist, torch.exp(-((d / std) ** 2)), torch.zeros_like(d))
-  return reward #* _shot_active(env).float()
+  return reward * _shot_active(env).float()
 
 
 def goal_proximity(env, goal_x=GOAL_X, max_forward=1, max_side=0.9):

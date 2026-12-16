@@ -31,8 +31,8 @@ from mjlab_piplus.terrain import AstroturfTerrainCfg
 
 DELAY_MIN = 1
 DELAY_MAX = 1
-# BALL_DELAY_MIN = 2
-# BALL_DELAY_MAX = 5
+BALL_DELAY_MIN = 2
+BALL_DELAY_MAX = 5
 WALK_FREQUENCY = 1.75
 
 
@@ -87,26 +87,26 @@ def piplus_goalie_env_cfg(
     ),
     "ball": ObservationTermCfg(
       func=pi_mdp.shot_ball_state,
-      # noise=Unoise(n_min=-0.05, n_max=0.05), #Lag
-      # delay_min_lag=BALL_DELAY_MIN,
-      # delay_max_lag=BALL_DELAY_MAX,
+      noise=Unoise(n_min=-0.05, n_max=0.05), #Lag
+      delay_min_lag=BALL_DELAY_MIN,
+      delay_max_lag=BALL_DELAY_MAX,
     ),
     "goal": ObservationTermCfg(
       func=pi_mdp.goal_pos_b,
       # Localization error: small jitter plus an offset that stays for a while
-      # noise=NoiseModelWithAdditiveBiasCfg(
-      # noise_cfg=Unoise(n_min=-0.02, n_max=0.02),
-      # bias_noise_cfg=Unoise(n_min=-0.1, n_max=0.1, operation="add"),
-      # sample_bias_per_component=True,
-      # ),
+      noise=NoiseModelWithAdditiveBiasCfg(
+        noise_cfg=Unoise(n_min=-0.02, n_max=0.02),
+        bias_noise_cfg=Unoise(n_min=-0.1, n_max=0.1, operation="add"),
+        sample_bias_per_component=True,
+      ),
     ),
   }
   critic_terms = {
     **actor_terms,
     # Critic is privileged: override the (biased) actor joint_pos with the true
     # position so the value function sees ground truth.
-    # "ball": ObservationTermCfg(func=pi_mdp.shot_ball_state),
-    # "goal": ObservationTermCfg(func=pi_mdp.goal_pos_b),
+    "ball": ObservationTermCfg(func=pi_mdp.shot_ball_state),
+    "goal": ObservationTermCfg(func=pi_mdp.goal_pos_b),
     "joint_pos": ObservationTermCfg(
       func=mdp.joint_pos_rel,
       params={"biased": False},
