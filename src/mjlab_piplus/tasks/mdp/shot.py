@@ -114,7 +114,7 @@ class ShotCommand(CommandTerm):
   # Combines position and velocity of the ball into a tensor (4 columns)
   @property
   def ball_state_b(self) -> torch.Tensor:
-    return torch.cat([self.ball_pos_b, self.ball_vel_b], dim=1)
+    return self.ball_pos_b
 
   # Use this to gate rewards/terminations that should only count for the real shot.
   @property

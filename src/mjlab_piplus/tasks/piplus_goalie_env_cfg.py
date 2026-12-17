@@ -19,6 +19,7 @@ from mjlab.terrains import TerrainEntityCfg
 from mjlab.tasks.velocity import mdp
 from mjlab.utils.noise import NoiseModelWithAdditiveBiasCfg
 from mjlab.utils.noise import UniformNoiseCfg as Unoise
+from mjlab.utils.noise import GaussianNoiseCfg as Gnoise
 from mjlab.viewer import ViewerConfig
 
 from mjlab_piplus.robot.piplus_constants import get_piplus_robot_cfg
@@ -31,7 +32,7 @@ from mjlab_piplus.terrain import AstroturfTerrainCfg
 
 DELAY_MIN = 1
 DELAY_MAX = 1
-BALL_DELAY_MIN = 2
+BALL_DELAY_MIN = 2 # in steps 
 BALL_DELAY_MAX = 5
 WALK_FREQUENCY = 1.75
 
@@ -72,7 +73,7 @@ def piplus_goalie_env_cfg(
       # actor sees the true position) and models no real calibration error.
       params={"biased": True},
       noise=Unoise(n_min=-0.01, n_max=0.01),
-      delay_min_lag=DELAY_MIN,
+      delay_min_lag=DELAY_MIN, 
       delay_max_lag=DELAY_MAX,
     ),
     "joint_vel": ObservationTermCfg(
@@ -87,19 +88,19 @@ def piplus_goalie_env_cfg(
     ),
     "ball": ObservationTermCfg(
       func=pi_mdp.shot_ball_state,
-      noise=Unoise(n_min=-0.05, n_max=0.05), #Lag
-      delay_min_lag=BALL_DELAY_MIN,
+      noise=Gnoise(mean=0.0, std=0.1), # gaussian noise; each step a new random number (std 0.1) is added to each returned value 
+      delay_min_lag=BALL_DELAY_MIN, 
       delay_max_lag=BALL_DELAY_MAX,
     ),
-    "goal": ObservationTermCfg(
+   "goal": ObservationTermCfg(
       func=pi_mdp.goal_pos_b,
       # Localization error: small jitter plus an offset that stays for a while
       noise=NoiseModelWithAdditiveBiasCfg(
-        noise_cfg=Unoise(n_min=-0.02, n_max=0.02),
-        bias_noise_cfg=Unoise(n_min=-0.1, n_max=0.1, operation="add"),
+        noise_cfg=Gnoise(mean=0.0, std=0.1),
+        bias_noise_cfg=Gnoise(mean=0.0, std=0.1),
         sample_bias_per_component=True,
       ),
-    ),
+    ), 
   }
   critic_terms = {
     **actor_terms,
